@@ -1,0 +1,55 @@
+<launch>
+<!-- Launch file for Place recognition example -->
+
+  <arg name="rviz" default="true" />
+
+  <node 
+		pkg="VCC_desc" 
+		type="VCC_place_recognition" 
+		name="VCC_place_recognition" 
+		output="screen" 
+	/>
+
+  <param name="cloud_overlap_thr" type="double" value = "0.3"/>
+  <!-- <param name="read_bin" type="bool" value="true" /> -->
+  <param name="read_bin" type="bool" value="false" />
+  <param name="setting_path" type="string" value = "$(find VCC_desc)/config/config_outdoor.yaml"/>
+  <!-- <param name="pcds_dir" type="string" value = "/home/shinva/bagFile/velodyne/velodyne"/>
+  <param name="pose_file" type="string" value = "/home/shinva/bagFile/KITTI_poses_LO/kitti00_pose_lio.txt"/> -->
+  <!-- <param name="pcds_dir" type="string" value = "/home/shinva/bagFile/mydata_nclt202206"/>
+  <param name="pose_file" type="string" value = "/home/shinva/bagFile/mydata_nclt202206/keyFramePos.txt"/> -->
+  <!-- <param name="pcds_dir" type="string" value = "/home/shinva/bagFile/mydata_mulran2"/>
+  <param name="pose_file" type="string" value = "/home/shinva/bagFile/mydata_mulran2/keyFramePos.txt"/> -->
+  <param name="pcds_dir" type="string" value = "/home/shinva/bagFile/mydata_sdu"/>
+  <param name="pose_file" type="string" value = "/home/shinva/bagFile/mydata_sdu/keyFramePos.txt"/>
+
+  <!-- <param name="pcds_dir" type="string" value = "/home/shinva/bagFile/mydata_sdu3"/>
+  <param name="pose_file" type="string" value = "/home/shinva/bagFile/mydata_sdu3/keyFramePos.txt"/> -->
+
+  <param name="draw_circle_pair" type="bool" value = "false"/>
+  <!-- nclt inverse -->
+  <!-- <param name="vcc_cur" type="int" value = "322"/>
+  <param name="vcc_pre" type="int" value = "159"/> -->
+  <!-- mulran inverse-->
+  <!-- <param name="vcc_cur" type="int" value = "779"/>  
+  <param name="vcc_pre" type="int" value = "621"/> -->
+  <!-- kitti inverse-->
+  <!-- <param name="vcc_cur" type="int" value = "1374"/>  
+  <param name="vcc_pre" type="int" value = "586"/> -->
+    <!-- <param name="vcc_cur" type="int" value = "3257"/>  
+  <param name="vcc_pre" type="int" value = "2344"/> -->
+
+  <!-- nclt large t r -->
+  <!-- <param name="vcc_cur" type="int" value = "297"/>
+  <param name="vcc_pre" type="int" value = "180"/> -->
+  <!-- mulran large t r-->
+  <!-- <param name="vcc_cur" type="int" value = "764"/>  
+  <param name="vcc_pre" type="int" value = "632"/> -->
+    <!-- sdu large t r-->
+  <param name="vcc_cur" type="int" value = "329"/>  
+  <param name="vcc_pre" type="int" value = "131"/>
+  <group if="$(arg rviz)">
+    <node launch-prefix="nice" pkg="rviz" type="rviz" name="rviz" args="-d $(find VCC_desc)/rviz_cfg/loop.rviz" />
+  </group>
+
+</launch>

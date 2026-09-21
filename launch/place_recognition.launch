@@ -4,29 +4,116 @@
   <arg name="rviz" default="true" />
 
   <node 
-		pkg="VCC_desc" 
-		type="VCC_place_recognition" 
-		name="VCC_place_recognition" 
+		pkg="vcc_desc" 
+		type="vcc_place_recognition" 
+		name="vcc_place_recognition" 
 		output="screen" 
 	/>
 
-  <param name="cloud_overlap_thr" type="double" value = "0.3"/>
+  <param name="cloud_overlap_thr" type="double" value = "0.23"/>
+  <!-- reject a detected loop's pose correction if it shifts the current keyframe by more than this many meters -->
+  <param name="loop_correction_max_offset" type="double" value = "20.0"/>
+  <!-- reject a detected loop's pose correction if its rotation exceeds this many degrees -->
+  <param name="loop_correction_max_angle_deg" type="double" value = "200.0"/>
+  <param name="path_line_width" type="double" value = "0.3"/>
+  <param name="loop_line_width_tp" type="double" value = "0.25"/>
+  <param name="loop_line_width_fp" type="double" value = "0.25"/>
+  <!-- <param name="path_line_width" type="double" value = "3.2"/>
+  <param name="loop_line_width_tp" type="double" value = "3.15"/>
+  <param name="loop_line_width_fp" type="double" value = "3.15"/> -->
   <!-- <param name="read_bin" type="bool" value="true" /> -->
   <param name="read_bin" type="bool" value="false" />
-  <param name="setting_path" type="string" value = "$(find VCC_desc)/config/config_outdoor.yaml"/>
-  <!-- <param name="pcds_dir" type="string" value = "/home/shinva/bagFile/velodyne/velodyne"/>
-  <param name="pose_file" type="string" value = "/home/shinva/bagFile/KITTI_poses_LO/kitti00_pose_lio.txt"/> -->
-  <!-- <param name="pcds_dir" type="string" value = "/home/shinva/bagFile/mydata_nclt202206"/>
-  <param name="pose_file" type="string" value = "/home/shinva/bagFile/mydata_nclt202206/keyFramePos.txt"/> -->
-  <!-- <param name="pcds_dir" type="string" value = "/home/shinva/bagFile/mydata_mulran2"/>
-  <param name="pose_file" type="string" value = "/home/shinva/bagFile/mydata_mulran2/keyFramePos.txt"/> -->
-  <param name="pcds_dir" type="string" value = "/home/shinva/bagFile/mydata_sdu"/>
-  <param name="pose_file" type="string" value = "/home/shinva/bagFile/mydata_sdu/keyFramePos.txt"/>
+  <!-- <param name="setting_path" type="string" value = "$(find vcc_desc)/config/config_outdoor.yaml"/> -->
+  <!-- <param name="setting_path" type="string" value = "$(find vcc_desc)/config/config_outdoor_std.yaml"/> -->
+  <param name="setting_path" type="string" value = "$(find vcc_desc)/config/config_indoor.yaml"/>
+  <!-- <param name="setting_path" type="string" value = "$(find vcc_desc)/config/config_indoor_std.yaml"/> -->
+  <param name="triangle_pub" type="bool" value = "false"/>
+  <param name="draw_descriptor" type="bool" value = "true"/>
+  <!-- <param name="pcds_dir" type="string" value = "/home/fire/bagFile/velodyne/velodyne"/>
+  <param name="pose_file" type="string" value = "/home/fire/bagFile/KITTI_poses_LO/kitti00_pose_lio.txt"/> -->
 
-  <!-- <param name="pcds_dir" type="string" value = "/home/shinva/bagFile/mydata_sdu3"/>
-  <param name="pose_file" type="string" value = "/home/shinva/bagFile/mydata_sdu3/keyFramePos.txt"/> -->
+  <!-- <param name="pcds_dir" type="string" value = "/home/fire/bagFile/mydata_nclt202206"/>
+  <param name="pose_file" type="string" value = "/home/fire/bagFile/mydata_nclt202206/keyFramePos.txt"/> -->
+
+  <param name="pcds_dir" type="string" value = "/media/fire/SDK/Bag/DataSets/mydata_3f"/>
+  <param name="pose_file" type="string" value = "/media/fire/SDK/Bag/DataSets/mydata_3f/keyFramePos.txt"/>
+  <!-- <param name="pose_file" type="string" value = "/media/fire/SDK/Bag/DataSets/mydata_mul_Dcc/keyframepose_c.txt"/> -->
+  <!-- xin tai  che jian 1 shuju ji -->
+  <!-- <param name="pcds_dir" type="string" value = "/media/fire/SDK/Bag/DataSets/mydata_xt_ws1"/>
+  <param name="pose_file" type="string" value = "/media/fire/SDK/Bag/DataSets/keyFramePos.txt"/> -->
+
+  <!-- 3f shuju ji -->
+  <!-- <param name="pcds_dir" type="string" value = "/media/fire/SDK/Bag/DataSets/mydata_3f"/>
+  <param name="pose_file" type="string" value = "/media/fire/SDK/Bag/DataSets/mydata_3f/3fkeyFramePos.txt"/> -->
+
+  <!-- voxel -->
+  <!-- <param name="pcds_dir" type="string" value = "/home/fire/bagFile/mydata_4f"/>
+  <param name="pose_file" type="string" value = "/home/fire/bagFile/mydata_4f/keyFramePos.txt"/> -->
+
+  <!-- voxel -->
+  <!-- <param name="pcds_dir" type="string" value = "/home/fire/bagFile/mydata6f"/>
+  <param name="pose_file" type="string" value = "/home/fire/bagFile/mydata6f/keyFramePos.txt"/> -->
+
+    <!-- parking -->
+  <!-- <param name="pcds_dir" type="string" value = "/media/fire/SDK/Bag/DataSets/mydata_parking"/>
+  <param name="pose_file" type="string" value = "/media/fire/SDK/Bag/DataSets/mydata_parking/keyFramePos.txt"/> -->
+
+    <!-- Roundabout -->
+  <!-- <param name="pcds_dir" type="string" value = "/media/fire/SDK/Bag/DataSets/mydata_round3"/>
+  <param name="pose_file" type="string" value = "/media/fire/SDK/Bag/DataSets/mydata_round3/keyFramePos.txt"/> -->
+   
+  <!-- <param name="pcds_dir" type="string" value = "/media/fire/SDK/Bag/DataSets/mydata_town_label"/>
+  <param name="pose_file" type="string" value = "/media/fire/SDK/Bag/DataSets/mydata_town_label/keyFramePos.txt"/> -->
+  
+  <!-- <param name="pcds_dir" type="string" value = "/media/fire/SDK/Bag/DataSets/mydata_xt_ws1"/>
+  <param name="pose_file" type="string" value = "/media/fire/SDK/Bag/DataSets/mydata_xt_ws1/keyFramePos.txt"/> -->
+    
+    <!-- <param name="pcds_dir" type="string" value = "/media/fire/SDK/Bag/DataSets/mydata_bridge"/>
+  <param name="pose_file" type="string" value = "/media/fire/SDK/Bag/DataSets/mydata_bridge/keyFramePos.txt"/> -->
+
+  <!-- <param name="pcds_dir" type="string" value = "/home/fire/bagFile/mydata_sdu"/>
+  <param name="pose_file" type="string" value = "/home/fire/bagFile/mydata_sdu/keyFramePos.txt"/> -->
+
+  <!-- <param name="pcds_dir" type="string" value = "/home/fire/bagFile/mydata_sdu3"/>
+  <param name="pose_file" type="string" value = "/home/fire/bagFile/mydata_sdu3/keyFramePos.txt"/> -->
 
   <param name="draw_circle_pair" type="bool" value = "false"/>
+  <!-- Loop descriptor used when draw_circle_pair=false: scan_context, ringplusplus, vcc or logg3d -->
+  <param name="descriptor_type" type="string" value="vcc"/>
+  <param name="scan_context_num_rings" type="int" value="20"/>
+  <param name="scan_context_num_sectors" type="int" value="60"/>
+  <param name="scan_context_max_radius" type="double" value="80.0"/>
+  <param name="scan_context_lidar_height" type="double" value="2.0"/>
+  <param name="scan_context_candidate_num" type="int" value="10"/>
+  <param name="scan_context_exclude_recent" type="int" value="30"/>
+  <param name="scan_context_distance_threshold" type="double" value="0.85"/>
+  <param name="ringplusplus_num_rings" type="int" value="40"/>
+  <param name="ringplusplus_max_radius" type="double" value="80.0"/>
+  <param name="ringplusplus_lidar_height" type="double" value="2.0"/>
+  <param name="ringplusplus_candidate_num" type="int" value="10"/>
+  <param name="ringplusplus_exclude_recent" type="int" value="30"/>
+  <param name="ringplusplus_distance_threshold" type="double" value="0.25"/>
+  <!-- empty = <pose_file dir>/descriptors; Ring++ vectors are written here -->
+  <param name="descriptor_output_dir" type="string" value=""/>
+  <!-- geometric verification gate for scan_context/logg3d candidates: ICP fitness (mean squared correspondence distance, m^2) must be <= this to accept the loop -->
+  <param name="loop_icp_fitness_thr" type="double" value="0.15"/>
+  <!-- ICP correspondence search radius (metres) for the geometric verification gate above; centroid-aligned initial guess handles drift, this radius handles residual per-point misalignment -->
+  <param name="loop_icp_max_corr_dist" type="double" value="15.0"/>
+  <param name="loop_icp_max_iterations" type="int" value="50"/>
+  <!-- switch: whether to write/update keyframepose_c.txt with loop-corrected poses -->
+  <param name="update_keyframe_pose_file" type="bool" value = "true"/>
+  <!-- switch: after processing all keyframes, stitch them (using corrected poses) into one global map cloud -->
+  <param name="generate_map" type="bool" value = "true"/>
+  <!-- optional explicit output path; empty = <pose_file dir>/map_c.pcd -->
+  <param name="map_output_file" type="string" value = ""/>
+  <param name="map_voxel_size" type="double" value = "0.2"/>
+  <!-- switch: true = black point at loop-trigger position, green/red TP/FP lines; false = legacy magenta lines only -->
+  <param name="use_new_loop_color_scheme" type="bool" value = "true"/>
+  <param name="loop_trigger_point_size" type="double" value = "1.0"/>
+  <!-- switch: write every loop-closure match attempt (query/matched frame, TP/FP, score, relative pose) to result_file -->
+  <param name="write_loop_match_result" type="bool" value = "true"/>
+  <!-- optional explicit output path; empty = <pose_file dir>/loop_match_result.txt -->
+  <param name="result_file" type="string" value = ""/>
   <!-- nclt inverse -->
   <!-- <param name="vcc_cur" type="int" value = "322"/>
   <param name="vcc_pre" type="int" value = "159"/> -->
@@ -46,10 +133,22 @@
   <!-- <param name="vcc_cur" type="int" value = "764"/>  
   <param name="vcc_pre" type="int" value = "632"/> -->
     <!-- sdu large t r-->
-  <param name="vcc_cur" type="int" value = "329"/>  
-  <param name="vcc_pre" type="int" value = "131"/>
+  <!-- <param name="vcc_cur" type="int" value = "329"/>  
+  <param name="vcc_pre" type="int" value = "131"/> -->
+  <!-- xt chejian -->
+  <!-- <param name="vcc_cur" type="int" value = "19"/>  
+  <param name="vcc_pre" type="int" value = "129"/> -->
+
+  <!-- parking -->
+  <param name="vcc_cur" type="int" value = "353"/>  
+  <param name="vcc_pre" type="int" value = "86"/>
+<!-- 
+  <param name="vcc_cur" type="int" value = "124"/>  
+  <param name="vcc_pre" type="int" value = "46"/> -->
+
+
   <group if="$(arg rviz)">
-    <node launch-prefix="nice" pkg="rviz" type="rviz" name="rviz" args="-d $(find VCC_desc)/rviz_cfg/loop.rviz" />
+    <node launch-prefix="nice" pkg="rviz" type="rviz" name="rviz" args="-d $(find vcc_desc)/rviz_cfg/loop.rviz" />
   </group>
 
 </launch>

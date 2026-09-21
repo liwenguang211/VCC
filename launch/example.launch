@@ -1,0 +1,387 @@
+#include <iostream>
+#include <pcl/point_types.h>
+#include <pcl/point_cloud.h>
+#include <pcl/common/transforms.h>
+#include <pcl/registration/icp.h>
+#include <pcl/registration/ndt.h>
+#include <pcl/registration/gicp.h>
+#include <pcl/filters/voxel_grid.h>
+#include <pcl/visualization/pcl_visualizer.h>
+#include <Eigen/Dense>
+#include <chrono>
+
+// ============================================================
+// 数据结构：位姿（位置 + 四元数）
+// ============================================================
+struct Pose {
+    Eigen::Vector3d position;   // 位置 (x, y, z)
+    Eigen::Quaterniond quat;    // 四元数 (w, x, y, z)
+
+    // 获取齐次变换矩阵
+    Eigen::Matrix4d toMatrix() const {
+        Eigen::Matrix4d T = Eigen::Matrix4d::Identity();
+        T.block<3,3>(0,0) = quat.toRotationMatrix();
+        T.block<3,1>(0,3) = position;
+        return T;
+    }
+
+    // 从齐次变换矩阵构造
+    static Pose fromMatrix(const Eigen::Matrix4d& T) {
+        Pose p;
+        p.position = T.block<3,1>(0,3);
+        p.quat = Eigen::Quaterniond(T.block<3,3>(0,0));
+        return p;
+    }
+};
+
+// ============================================================
+// 点云对齐器
+// ============================================================
+class PointCloudAligner {
+public:
+    enum Method {
+        ICP,    // 点到点 ICP
+        NDT,    // 正态分布变换
+        GICP    // 广义 ICP（点对面）
+    };
+
+    struct Config {
+        Method method = ICP;
+        float voxel_size = 0.1f;           // 降采样体素大小
+        float max_corr_dist = 1.0f;        // 最大对应距离
+        int max_iterations = 50;
+        float transformation_epsilon = 1e-8f;
+        float ndt_resolution = 1.0f;       // NDT 网格分辨率
+        bool verbose = true;               // 是否打印详细信息
+    };
+
+    PointCloudAligner(const Config& config = Config()) : config_(config) {}
+
+    // ============================================================
+    // 主对齐函数
+    // ============================================================
+    struct Result {
+        Eigen::Matrix4d T_source_to_target;  // 源点云 → 目标点云的变换
+        Pose relative_pose;                  // 相对位姿
+        double fitness_score;                // 配准得分（越小越好）
+        bool converged;                      // 是否收敛
+        double runtime_ms;                   // 耗时(ms)
+        pcl::PointCloud<pcl::PointXYZ>::Ptr aligned_cloud;  // 对齐后的源点云
+    };
+
+    Result align(
+        const pcl::PointCloud<pcl::PointXYZ>::Ptr& cloud_source,
+        const pcl::PointCloud<pcl::PointXYZ>::Ptr& cloud_target,
+        const Pose& pose_source,
+        const Pose& pose_target) 
+    {
+        Result result;
+        auto start = std::chrono::high_resolution_clock::now();
+
+        // Step 1: 将点云转换到世界坐标系
+        pcl::PointCloud<pcl::PointXYZ>::Ptr source_world(new pcl::PointCloud<pcl::PointXYZ>());
+        pcl::PointCloud<pcl::PointXYZ>::Ptr target_world(new pcl::PointCloud<pcl::PointXYZ>());
+
+        pcl::transformPointCloud(*cloud_source, *source_world, pose_source.toMatrix());
+        pcl::transformPointCloud(*cloud_target, *target_world, pose_target.toMatrix());
+
+        if (config_.verbose) {
+            std::cout << "原始点云大小: source=" << cloud_source->size() 
+                      << ", target=" << cloud_target->size() << std::endl;
+        }
+
+        // Step 2: 降采样
+        pcl::PointCloud<pcl::PointXYZ>::Ptr source_filtered(new pcl::PointCloud<pcl::PointXYZ>());
+        pcl::PointCloud<pcl::PointXYZ>::Ptr target_filtered(new pcl::PointCloud<pcl::PointXYZ>());
+
+        voxelFilter(source_world, source_filtered);
+        voxelFilter(target_world, target_filtered);
+
+        if (config_.verbose) {
+            std::cout << "降采样后: source=" << source_filtered->size() 
+                      << ", target=" << target_filtered->size() << std::endl;
+        }
+
+        // Step 3: 计算初始猜测（相对变换）
+        Eigen::Matrix4d T_init = pose_target.toMatrix().inverse() * pose_source.toMatrix();
+        
+        // Step 4: 执行配准
+        pcl::PointCloud<pcl::PointXYZ>::Ptr aligned(new pcl::PointCloud<pcl::PointXYZ>());
+
+        switch (config_.method) {
+            case ICP:
+                result.converged = runICP(source_filtered, target_filtered, T_init, aligned);
+                break;
+            case NDT:
+                result.converged = runNDT(source_filtered, target_filtered, T_init, aligned);
+                break;
+            case GICP:
+                result.converged = runGICP(source_filtered, target_filtered, T_init, aligned);
+                break;
+        }
+
+        // Step 5: 组装结果
+        if (result.converged) {
+            result.T_source_to_target = T_init;  // 已被配准算法更新
+            result.relative_pose = Pose::fromMatrix(result.T_source_to_target);
+            result.fitness_score = computeFitness(aligned, target_filtered);
+        } else {
+            std::cerr << "配准失败！" << std::endl;
+            result.T_source_to_target = Eigen::Matrix4d::Identity();
+            result.fitness_score = -1.0;
+        }
+
+        result.aligned_cloud = aligned;
+
+        auto end = std::chrono::high_resolution_clock::now();
+        result.runtime_ms = std::chrono::duration<double, std::milli>(end - start).count();
+
+        if (config_.verbose) {
+            std::cout << "配准耗时: " << result.runtime_ms << " ms" << std::endl;
+            std::cout << "收敛: " << (result.converged ? "是" : "否") << std::endl;
+            std::cout << "Fitness Score: " << result.fitness_score << std::endl;
+            std::cout << "相对变换矩阵:\n" << result.T_source_to_target << std::endl;
+            std::cout << "相对位姿: pos=(" << result.relative_pose.position.transpose() 
+                      << "), quat=(" << result.relative_pose.quat.coeffs().transpose() << ")" << std::endl;
+        }
+
+        return result;
+    }
+
+private:
+    Config config_;
+
+    // ============================================================
+    // 体素降采样
+    // ============================================================
+    void voxelFilter(
+        const pcl::PointCloud<pcl::PointXYZ>::Ptr& input,
+        pcl::PointCloud<pcl::PointXYZ>::Ptr& output) 
+    {
+        pcl::VoxelGrid<pcl::PointXYZ> vg;
+        vg.setInputCloud(input);
+        vg.setLeafSize(config_.voxel_size, config_.voxel_size, config_.voxel_size);
+        vg.filter(*output);
+    }
+
+    // ============================================================
+    // ICP 配准
+    // ============================================================
+    bool runICP(
+        const pcl::PointCloud<pcl::PointXYZ>::Ptr& source,
+        const pcl::PointCloud<pcl::PointXYZ>::Ptr& target,
+        Eigen::Matrix4d& T_init,
+        pcl::PointCloud<pcl::PointXYZ>::Ptr& aligned)
+    {
+        pcl::IterativeClosestPoint<pcl::PointXYZ, pcl::PointXYZ> icp;
+        icp.setInputSource(source);
+        icp.setInputTarget(target);
+        icp.setMaximumIterations(config_.max_iterations);
+        icp.setTransformationEpsilon(config_.transformation_epsilon);
+        icp.setMaxCorrespondenceDistance(config_.max_corr_dist);
+        icp.setRANSACOutlierRejectionThreshold(0.05);
+
+        icp.align(*aligned, T_init.cast<float>());
+
+        if (icp.hasConverged()) {
+            T_init = icp.getFinalTransformation().cast<double>();
+            return true;
+        }
+        return false;
+    }
+
+    // ============================================================
+    // NDT 配准
+    // ============================================================
+    bool runNDT(
+        const pcl::PointCloud<pcl::PointXYZ>::Ptr& source,
+        const pcl::PointCloud<pcl::PointXYZ>::Ptr& target,
+        Eigen::Matrix4d& T_init,
+        pcl::PointCloud<pcl::PointXYZ>::Ptr& aligned)
+    {
+        pcl::NormalDistributionsTransform<pcl::PointXYZ, pcl::PointXYZ> ndt;
+        ndt.setInputSource(source);
+        ndt.setInputTarget(target);
+        ndt.setMaximumIterations(config_.max_iterations);
+        ndt.setTransformationEpsilon(config_.transformation_epsilon);
+        ndt.setStepSize(0.1);
+        ndt.setResolution(config_.ndt_resolution);
+
+        ndt.align(*aligned, T_init.cast<float>());
+
+        if (ndt.hasConverged()) {
+            T_init = ndt.getFinalTransformation().cast<double>();
+            return true;
+        }
+        return false;
+    }
+
+    // ============================================================
+    // GICP 配准
+    // ============================================================
+    bool runGICP(
+        const pcl::PointCloud<pcl::PointXYZ>::Ptr& source,
+        const pcl::PointCloud<pcl::PointXYZ>::Ptr& target,
+        Eigen::Matrix4d& T_init,
+        pcl::PointCloud<pcl::PointXYZ>::Ptr& aligned)
+    {
+        pcl::GeneralizedIterativeClosestPoint<pcl::PointXYZ, pcl::PointXYZ> gicp;
+        gicp.setInputSource(source);
+        gicp.setInputTarget(target);
+        gicp.setMaximumIterations(config_.max_iterations);
+        gicp.setTransformationEpsilon(config_.transformation_epsilon);
+        gicp.setMaxCorrespondenceDistance(config_.max_corr_dist);
+        gicp.setRANSACOutlierRejectionThreshold(0.05);
+
+        gicp.align(*aligned, T_init.cast<float>());
+
+        if (gicp.hasConverged()) {
+            T_init = gicp.getFinalTransformation().cast<double>();
+            return true;
+        }
+        return false;
+    }
+
+    // ============================================================
+    // 计算配准得分
+    // ============================================================
+    double computeFitness(
+        const pcl::PointCloud<pcl::PointXYZ>::Ptr& aligned,
+        const pcl::PointCloud<pcl::PointXYZ>::Ptr& target)
+    {
+        pcl::search::KdTree<pcl::PointXYZ> tree;
+        tree.setInputCloud(target);
+
+        double total_dist = 0.0;
+        int valid_points = 0;
+
+        for (const auto& pt : aligned->points) {
+            std::vector<int> indices(1);
+            std::vector<float> distances(1);
+            
+            if (tree.nearestKSearch(pt, 1, indices, distances) > 0) {
+                total_dist += std::sqrt(distances[0]);
+                valid_points++;
+            }
+        }
+
+        return (valid_points > 0) ? (total_dist / valid_points) : -1.0;
+    }
+};
+
+// ============================================================
+// 可视化
+// ============================================================
+void visualizeAlignment(
+    const pcl::PointCloud<pcl::PointXYZ>::Ptr& cloud1,
+    const pcl::PointCloud<pcl::PointXYZ>::Ptr& cloud2,
+    const pcl::PointCloud<pcl::PointXYZ>::Ptr& aligned)
+{
+    pcl::visualization::PCLVisualizer viewer("点云对齐结果");
+    viewer.setBackgroundColor(0.1, 0.1, 0.1);
+
+    // 目标点云（白色）
+    pcl::visualization::PointCloudColorHandlerCustom<pcl::PointXYZ> target_color(cloud2, 255, 255, 255);
+    viewer.addPointCloud(cloud2, target_color, "target");
+
+    // 对齐前的源点云（红色）
+    pcl::visualization::PointCloudColorHandlerCustom<pcl::PointXYZ> source_color(cloud1, 255, 0, 0);
+    viewer.addPointCloud(cloud1, source_color, "source_original");
+
+    // 对齐后的源点云（绿色）
+    pcl::visualization::PointCloudColorHandlerCustom<pcl::PointXYZ> aligned_color(aligned, 0, 255, 0);
+    viewer.addPointCloud(aligned, aligned_color, "aligned");
+
+    viewer.spin();
+}
+
+// ============================================================
+// 生成示例点云
+// ============================================================
+void generateExampleClouds(
+    pcl::PointCloud<pcl::PointXYZ>::Ptr& cloud1,
+    pcl::PointCloud<pcl::PointXYZ>::Ptr& cloud2,
+    Pose& pose1,
+    Pose& pose2)
+{
+    // 生成一个立方体点云（源点云）
+    cloud1.reset(new pcl::PointCloud<pcl::PointXYZ>());
+    for (float x = -1.0; x <= 1.0; x += 0.1) {
+        for (float y = -1.0; y <= 1.0; y += 0.1) {
+            for (float z = -1.0; z <= 1.0; z += 0.1) {
+                // 只取表面点
+                if (std::abs(x) < 0.9 && std::abs(y) < 0.9 && std::abs(z) < 0.9)
+                    continue;
+                cloud1->push_back(pcl::PointXYZ(x, y, z));
+            }
+        }
+    }
+
+    // 生成目标点云（对源点云施加一个小变换）
+    cloud2.reset(new pcl::PointCloud<pcl::PointXYZ>());
+    Eigen::Matrix4d T_offset = Eigen::Matrix4d::Identity();
+    T_offset.block<3,1>(0,3) = Eigen::Vector3d(0.5, 0.3, 0.2);  // 平移
+    Eigen::Quaterniond q_offset(Eigen::AngleAxisd(0.2, Eigen::Vector3d::UnitZ()));
+    T_offset.block<3,3>(0,0) = q_offset.toRotationMatrix();
+    pcl::transformPointCloud(*cloud1, *cloud2, T_offset);
+
+    // 设置初始位姿（模拟已知的近似位姿）
+    pose1.position = Eigen::Vector3d(0, 0, 0);
+    pose1.quat = Eigen::Quaterniond::Identity();
+
+    pose2.position = Eigen::Vector3d(0.4, 0.2, 0.1);  // 故意给一个不太准的初值
+    pose2.quat = Eigen::Quaterniond(Eigen::AngleAxisd(0.15, Eigen::Vector3d::UnitZ()));
+}
+
+// ============================================================
+// 主函数
+// ============================================================
+int main() {
+    // 1. 准备数据
+    pcl::PointCloud<pcl::PointXYZ>::Ptr cloud_source(new pcl::PointCloud<pcl::PointXYZ>());
+    pcl::PointCloud<pcl::PointXYZ>::Ptr cloud_target(new pcl::PointCloud<pcl::PointXYZ>());
+    Pose pose_source, pose_target;
+
+    generateExampleClouds(cloud_source, cloud_target, pose_source, pose_target);
+
+    std::cout << "=== 初始条件 ===" << std::endl;
+    std::cout << "源点位姿: pos=(" << pose_source.position.transpose() 
+              << "), quat=(" << pose_source.quat.coeffs().transpose() << ")" << std::endl;
+    std::cout << "目标位姿: pos=(" << pose_target.position.transpose() 
+              << "), quat=(" << pose_target.quat.coeffs().transpose() << ")" << std::endl;
+
+    // 2. 配置对齐器
+    PointCloudAligner::Config config;
+    config.method = PointCloudAligner::NDT;  // 推荐 NDT 或 GICP
+    config.voxel_size = 0.1f;
+    config.max_corr_dist = 1.0f;
+    config.max_iterations = 50;
+    config.ndt_resolution = 0.5f;
+    config.verbose = true;
+
+    PointCloudAligner aligner(config);
+
+    // 3. 执行对齐
+    auto result = aligner.align(cloud_source, cloud_target, pose_source, pose_target);
+
+    // 4. 输出结果
+    std::cout << "\n=== 对齐结果 ===" << std::endl;
+    if (result.converged) {
+        std::cout << "✓ 配准成功！" << std::endl;
+        std::cout << "Fitness Score: " << result.fitness_score << std::endl;
+        std::cout << "耗时: " << result.runtime_ms << " ms" << std::endl;
+        
+        // 计算真实变换（用于对比）
+        Eigen::Matrix4d T_truth = pose_target.toMatrix().inverse() * 
+                                  (pose_source.toMatrix() * Eigen::Matrix4d::Identity());
+        // 注：这里 T_truth 需要根据实际生成逻辑调整
+        std::cout << "\n估计的相对变换:\n" << result.T_source_to_target << std::endl;
+    } else {
+        std::cout << "✗ 配准失败" << std::endl;
+    }
+
+    // 5. 可视化
+    visualizeAlignment(cloud_source, cloud_target, result.aligned_cloud);
+
+    return 0;
+}

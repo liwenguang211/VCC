@@ -1,8 +1,8 @@
 <?xml version="1.0"?>
 <package format="2">
-  <name>VCC_desc</name>
+  <name>vcc_desc</name>
   <version>1.0.0</version>
-  <description>The VCC_desc package</description>
+  <description>The vcc_desc package</description>
 
   <!-- One maintainer tag required, multiple allowed, one person per tag -->
   <!-- Example:  -->

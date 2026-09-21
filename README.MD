@@ -80,3 +80,76 @@ To do some test, you can get several datasets form the following download link.
 1. [BTC_Descriptor](https://github.com/ChongjianYUAN)
 2. [FASTLIO](https://github.com/hku-mars/FAST_LIO)
 3. [FASTLIO-LC](https://github.com/HViktorTsoi/FAST_LIO_LOCALIZATION)
+# Selectable loop descriptor
+
+When `draw_circle_pair` is `false`, set `descriptor_type` to select the loop
+descriptor: `scan_context` (default), `ringplusplus`, `vcc`, or `logg3d`. The place-recognition executable
+uses the selected descriptor on the loaded keyframe clouds. Scan Context is
+generated in the local LiDAR frame; no `ring` field is needed,
+so PCD keyframes recorded by a Livox Mid-360 are supported. VCC retains the
+original VCC descriptor and geometric verification path. LoGG3D is connected
+through an adapter: the official LoGG3D/PyTorch inference code must first
+export one normalized descriptor vector per keyframe as a whitespace-separated
+text file (`000000.txt`, `000001.txt`, ...).
+
+The detector excludes recent keyframes, retrieves candidates using the ring
+key, and evaluates cyclic sector shifts using cosine distance. A candidate is
+retrieved when its Scan Context distance is below
+`scan_context_distance_threshold`. Because that distance is a pure appearance
+similarity (no geometric check), it alone accepts too many false matches in
+structurally repetitive scenes (e.g. bridge piers, guardrails). Every
+retrieved candidate is therefore additionally verified with ICP against the
+candidate's reconstructed keyframe cloud, using a centroid-alignment initial
+guess to absorb accumulated pose drift between the query and candidate
+keyframes before ICP's correspondence search runs. The candidate is dropped
+(treated as "no loop detected") unless ICP converges with fitness score
+(mean squared correspondence distance, m^2) at or below
+`loop_icp_fitness_thr`. LoGG3D
+candidates go through the same ICP gate. The existing global-cloud overlap
+test is then used only to label the geometrically-verified pair as a true or
+false loop and to report precision. Scan Context/LoGG3D still do not estimate
+their own 6-DoF transform from the descriptor match itself, so the pose
+correction applied afterwards is the ICP result from this verification step.
+
+Parameters in `launch/place_recognition.launch`:
+
+- `scan_context_num_rings`: radial bins, default `20`.
+- `scan_context_num_sectors`: angular bins, default `60`.
+- `scan_context_max_radius`: descriptor radius in metres, default `80.0`.
+- `scan_context_lidar_height`: height offset in metres, default `2.0`.
+- `scan_context_candidate_num`: ring-key candidates, default `10`.
+- `scan_context_exclude_recent`: temporal exclusion window, default `100`.
+- `scan_context_distance_threshold`: loop threshold, default `0.15`.
+- `loop_icp_fitness_thr`: ICP geometric verification gate for scan_context/logg3d candidates (fitness score, m^2), default `1.0`.
+- `loop_icp_max_corr_dist`: ICP correspondence search radius in metres for that gate, default `15.0`.
+- `loop_icp_max_iterations`: ICP max iterations for that gate, default `50`.
+- `cloud_overlap_thr`: overlap threshold used to label a detection as correct.
+- `descriptor_type`: `scan_context`, `vcc`, or `logg3d`.
+- `descriptor_type`: `scan_context`, `ringplusplus`, `vcc`, or `logg3d`.
+- `ringplusplus_num_rings`: radial bins for Ring++, default `40`.
+- `ringplusplus_max_radius`: descriptor radius in metres, default `80.0`.
+- `ringplusplus_candidate_num`: Ring++ candidates, default `10`.
+- `ringplusplus_exclude_recent`: temporal exclusion window, default `100`.
+- `ringplusplus_distance_threshold`: Ring++ L2 distance threshold, default `0.25`.
+- `descriptor_output_dir`: Ring++ descriptor output directory; empty writes to `descriptors` beside the pose file.
+
+When `draw_circle_pair=true` and `descriptor_type=ringplusplus` (or `ring++`),
+the current and historical Ring++ radial profiles are published for RViz on
+`ringplusplus_descriptor_current` and `ringplusplus_descriptor_history`.
+- `logg3d_descriptor_dir`: directory containing exported LoGG3D vectors.
+- `logg3d_descriptor_dim`: vector dimension; `0` accepts the dimension in each file.
+- `logg3d_candidate_num`: number of LoGG3D candidates, default `10`.
+- `logg3d_exclude_recent`: temporal exclusion window, default `100`.
+- `logg3d_distance_threshold`: cosine distance threshold, default `0.35`.
+
+Run with:
+
+```bash
+roslaunch vcc_desc place_recognition.launch
+```
+
+The terminal reports each candidate's frame IDs, similarity, distance and yaw
+shift, followed by `Scan Context loop precision (overlap >= threshold)`.
+For LoGG3D, the terminal reports the cosine distance and the same TP/FP
+overlap verification. The ROS node does not include LoGG3D model weights;
+the official LoGG3D implementation and its trained checkpoint are required.

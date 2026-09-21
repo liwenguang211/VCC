@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.0.2)
-project(VCC_desc)
+project(vcc_desc)
 
 ## Compile as C++11, supported in ROS Kinetic and newer
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -50,8 +50,13 @@ include_directories(
 add_library(utils_lib src/utils.cpp)
 
 
-add_executable(VCC_place_recognition example/place_recognition.cpp src/VCC.cpp)
-target_link_libraries(VCC_place_recognition 
+add_executable(vcc_place_recognition
+        example/place_recognition.cpp
+        src/VCC.cpp
+        src/ScanContext.cpp
+        src/RingPlusPlus.cpp
+        src/Logg3D.cpp)
+target_link_libraries(vcc_place_recognition 
         ${catkin_LIBRARIES} 
         ${PCL_LIBRARIES} 
         ${OpenCV_LIBS} 

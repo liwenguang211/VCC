@@ -32,6 +32,7 @@ void load_pose_with_frame(
 
 int findPoseIndexUsingTime(std::vector<double> &time_list, double &time);
 
+pcl::PointXYZRGB vec2pointrgb(const Eigen::Vector3d &vec);
 pcl::PointXYZI vec2point(const Eigen::Vector3d &vec);
 // Eigen::Vector3d point2vec(const pcl::PointXYZI &pi);
 
